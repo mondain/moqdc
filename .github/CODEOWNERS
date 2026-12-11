@@ -1,0 +1,4 @@
+# Automatically generated CODEOWNERS
+# Regenerate with `make update-codeowners`
+# Add the co-author's GitHub handle after @mondain once they have joined.
+draft-gregoire-moq-datachannel.md @mondain
