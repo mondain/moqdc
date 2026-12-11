@@ -1,0 +1,448 @@
+
+
+
+
+Media Over QUIC                                              P. Gregoire
+Internet-Draft                                                      Red5
+Intended status: Informational                          11 December 2026
+Expires: 14 June 2027
+
+
+   Labeled Data Channels over Media Over QUIC Transport, with WebRTC
+                        DataChannel Interworking
+                 draft-gregoire-moq-datachannel-latest
+
+Abstract
+
+   WebRTC applications commonly use the DataChannel ([RFC8831]) for low-
+   latency application messaging next to media.  Media Over QUIC
+   Transport (MOQT) has no equivalent: it is a publish/subscribe
+   protocol and offers no bidirectional, labeled message channel.  This
+   document defines a naming and payload convention that carries
+   labeled, many-to-many application messages over ordinary MOQT tracks,
+   requiring no MOQT extension and no relay change.  It also defines how
+   a server bridges such a channel to WebRTC DataChannels so that MOQT
+   clients and WebRTC clients on the same application and label exchange
+   messages with one another.
+
+About This Document
+
+   This note is to be removed before publishing as an RFC.
+
+   The latest revision of this draft can be found at
+   https://mondain.github.io/moqdc/draft-gregoire-moq-datachannel.html.
+   Status information for this document may be found at
+   https://datatracker.ietf.org/doc/draft-gregoire-moq-datachannel/.
+
+   Discussion of this document takes place on the Media Over QUIC
+   Working Group mailing list (mailto:moq@ietf.org), which is archived
+   at https://mailarchive.ietf.org/arch/browse/moq/.  Subscribe at
+   https://www.ietf.org/mailman/listinfo/moq/.
+
+   Source for this draft and an issue tracker can be found at
+   https://github.com/mondain/moqdc.
+
+Status of This Memo
+
+   This Internet-Draft is submitted in full conformance with the
+   provisions of BCP 78 and BCP 79.
+
+   Internet-Drafts are working documents of the Internet Engineering
+   Task Force (IETF).  Note that other groups may also distribute
+   working documents as Internet-Drafts.  The list of current Internet-
+   Drafts is at https://datatracker.ietf.org/drafts/current/.
+
+   Internet-Drafts are draft documents valid for a maximum of six months
+   and may be updated, replaced, or obsoleted by other documents at any
+   time.  It is inappropriate to use Internet-Drafts as reference
+   material or to cite them other than as "work in progress."
+
+   This Internet-Draft will expire on 14 June 2027.
+
+Copyright Notice
+
+   Copyright (c) 2026 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents (https://trustee.ietf.org/
+   license-info) in effect on the date of publication of this document.
+   Please review these documents carefully, as they describe your rights
+   and restrictions with respect to this document.  Code Components
+   extracted from this document must include Revised BSD License text as
+   described in Section 4.e of the Trust Legal Provisions and are
+   provided without warranty as described in the Revised BSD License.
+
+Table of Contents
+
+   1.  Introduction
+   2.  Conventions and Definitions
+   3.  Model
+   4.  Naming
+   5.  Object Mapping
+   6.  Payload
+   7.  Reliability
+   8.  WebRTC DataChannel Interworking
+   9.  Sender Identity and Echo
+   10. Authorization
+   11. Relationship to Other Work
+   12. Security Considerations
+   13. IANA Considerations
+   14. References
+     14.1.  Normative References
+     14.2.  Informative References
+   Acknowledgments
+   Author's Address
+
+1.  Introduction
+
+   A WebRTC DataChannel [RFC8831] gives two peers a set of labeled
+   channels, each reliable or unreliable, each carrying text or binary
+   messages.  Servers that terminate WebRTC commonly add a second layer
+   on top of it: messages sent on a label within an application are
+   fanned out to every peer of that application and label, and delivered
+   to server-side application code.  Applications use this for chat,
+   presence, signalling, telemetry, and control of the media session.
+
+   An application that moves from WebRTC to MOQT, or runs both, loses
+   this facility.  MOQT can carry the bytes, since it is content
+   agnostic, but there is no agreed way to say which track is the
+   channel, how a message maps to an object, how unreliable delivery is
+   requested, or how a WebRTC peer and a MOQT peer end up on the same
+   channel.
+
+   This document specifies that convention.  It adds nothing to MOQT and
+   needs nothing from relays beyond ordinary publish, subscribe and
+   namespace handling, so it works unchanged over native QUIC and over
+   WebTransport.
+
+   A raw bidirectional transport stream was considered as the carrier
+   and rejected.  Where every bidirectional stream is a MOQT request
+   stream it is not available to applications, and a side channel would
+   be invisible to relay peering, to clustering, and to third-party
+   clients.
+
+2.  Conventions and Definitions
+
+   The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+   "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+   "OPTIONAL" in this document are to be interpreted as described in
+   BCP 14 [RFC2119] [RFC8174] when, and only when, they appear in all
+   capitals, as shown here.
+
+   Application:  A namespace prefix naming the service, for example
+      "live".  It corresponds to the scope in which WebRTC peers join.
+
+   Label:  A UTF-8 string naming one channel within an application.  It
+      corresponds to the DataChannel label of [RFC8831].
+
+   Client:  A MOQT endpoint that sends or receives channel messages.
+
+   Hub:  The server-side endpoint that republishes every routed message
+      for an application and label so that all clients can receive it.
+
+   Bridge:  Server logic that joins the hub to the application's WebRTC
+      DataChannel fan-out.  A deployment without WebRTC has a hub and no
+      bridge.
+
+3.  Model
+
+   Each client publishes one track per label under a namespace of its
+   own.  The server ingests those objects and routes each message to
+   every other participant of the application and label: other MOQT
+   clients, WebRTC peers, server-side application code, and other nodes
+   of a cluster.  For MOQT clients, routing is realized by the hub
+   republishing the message onto one shared track per label, to which
+   every client subscribes.
+
+   MOQT clients  ----publish [app,_dc,id]/label---->  server
+                                                        |
+                                                        v
+                                          application fan-out
+                                   (WebRTC peers, cluster, app code)
+                                                        |
+   MOQT clients <---subscribe [app,_dc]/label----  hub republish
+
+                           Figure 1: Message flow
+
+   A client needs only the ability to publish and subscribe, which every
+   MOQT session offers by default.  The convention is therefore usable
+   by generic MOQT clients.
+
+4.  Naming
+
+   The reserved namespace component "_dc" marks channel namespaces.
+
+   Hub namespace:  [ <app>..., "_dc" ].  The hub publishes track <label>
+      in this namespace.  Clients subscribe to it.
+
+   Client namespace:  [ <app>..., "_dc", <client-id> ].  A client
+      publishes track <label> in this namespace.
+
+   <app>... is one or more components mapping to the application path.
+   A server that treats sub-paths of an application as rooms MAY
+   collapse them to the application, so that [live, room1, _dc, x] and
+   [live, _dc, y] share one channel.
+
+   <client-id> is chosen by the client and is the default sender
+   identity (Section 9).  A namespace whose last component is "_dc" is a
+   hub namespace.  A namespace with at least three components whose
+   second-to-last component is "_dc" is a client namespace.  Namespaces
+   under "_dc" MUST NOT be advertised as media in a catalog.
+
+   A client sends messages with PUBLISH for each label, or with
+   PUBLISH_NAMESPACE followed by PUBLISH in response to a
+   SUBSCRIBE_NAMESPACE from the server.  A client receives with
+   SUBSCRIBE to [ <app>..., "_dc" ]/<label>, or with SUBSCRIBE_NAMESPACE
+   to [ <app>..., "_dc" ].
+
+   A hub track for a label exists once any participant, MOQT or WebRTC,
+   has sent on that label.  A subscribe to a label nobody has used MAY
+   fail.  A relay MAY hold such a subscribe until the track appears.
+
+5.  Object Mapping
+
+   One message is one group containing one object, with object id 0, on
+   both client and hub tracks.  Group ids on a track MUST increase by
+   one per message.  Because every message is an independent group, a
+   subscriber that joins late or loses a group loses only that message,
+   and no message depends on another.  No history is replayed to a new
+   subscriber.
+
+6.  Payload
+
+   A text message is a UTF-8 JSON object [RFC8259].  Any other payload
+   is binary and is passed through unchanged.  A text payload that is
+   not a JSON object is discarded, matching the behavior of the server
+   side of the WebRTC DataChannel this convention interworks with.
+
+   To classify an object, a receiver applies, in order:
+
+   1.  if the object carries a text indicator (for example the UTF-8
+       text extension of [MOQMI]), it is text;
+
+   2.  otherwise, if the payload parses as a JSON object, it is text;
+
+   3.  otherwise it is binary.
+
+   A sender without extension support MAY send bare JSON.
+
+   The hub adds two members to every routed JSON object:
+
+   dcLabel:  The label.  Always set by the hub, overriding any value
+      supplied by the sender.
+
+   senderName:  The sender identity.  Set to the client-id of the
+      sending client unless the object already carries one (see
+      Section 9).
+
+   Example, as received by every subscriber of [live,_dc]/chat:
+
+   {"message":"hi","dcLabel":"chat","senderName":"alice"}
+
+   Hub text objects SHOULD carry the text indicator described above.
+   Binary objects carry no such indicator.
+
+7.  Reliability
+
+   Reliable, ordered delivery is the default.  A track carries each
+   message in its own group on a stream, and group ids give ordering.
+
+   Unreliable delivery is the analog of an unreliable DataChannel.  A
+   label designated unreliable is sent with the datagram forwarding
+   preference, so a message is not retransmitted and may arrive out of
+   order or not at all.  A message sent this way MUST fit in one QUIC
+   datagram; implementations SHOULD NOT send more than 1200 bytes of
+   payload and MUST drop, not fragment, a larger message.
+
+   Designation of a label as unreliable is a property of the hub's
+   configuration.  There is no per-message signalling in this revision.
+
+   [OPEN] The WebRTC DataChannel negotiates reliability per channel in
+   DCEP [RFC8832] (ordered, max retransmits, max lifetime).  Is a MOQT-
+   side equivalent worthwhile, for example a track property, or is
+   label-level server configuration sufficient?
+
+8.  WebRTC DataChannel Interworking
+
+   The bridge presents the channel to WebRTC peers as an ordinary
+   DataChannel and to MOQT clients as the tracks above.  It SHOULD
+   behave as follows.
+
+   *  A WebRTC DataChannel with label L in application A is the same
+      channel as hub track [A,_dc]/L.  A message from a WebRTC peer is
+      delivered to the hub, to every other WebRTC peer on L, to other
+      cluster nodes, and to server-side application code.
+
+   *  A message from a MOQT client is delivered to every WebRTC peer on
+      L, to the hub, to other cluster nodes, and to server-side
+      application code, exactly as if a WebRTC peer had sent it.
+
+   *  Payload type maps by SCTP payload protocol identifier [RFC8831]:
+      the string identifiers (51 and 56) map to text and the binary
+      identifiers (53 and 57) map to binary.  An empty message maps to
+      an empty object of the corresponding type.
+
+   *  A WebRTC peer does not receive its own message.  A MOQT client
+      does (Section 9).
+
+   *  Fan-out and cluster distribution are those the server already
+      applies to WebRTC; this document does not define them.
+
+   *  A message that asks the server to execute an application-defined
+      call (for example an RPC member in JSON) is not executed when it
+      originates from a MOQT client unless the server defines this
+      explicitly.  It is fanned out as a plain message.
+
+9.  Sender Identity and Echo
+
+   The hub track for a label is shared by all subscribers, so a MOQT
+   sender receives its own message.  A client MUST ignore an object
+   whose senderName equals its own client-id.  Binary objects carry no
+   sender; a client that needs to suppress echo of binary messages must
+   tag its own payloads.
+
+   Because senderName is client supplied if present, a server SHOULD set
+   it from the authenticated client-id and not trust a value in the
+   payload when authorization is enabled (Section 10).  Two sessions
+   announcing the same client-id share one identity; the later
+   announcement wins.
+
+   Messages cannot be addressed to a single peer, because the hub track
+   is shared.  An application that needs addressed messages uses a label
+   per recipient.
+
+10.  Authorization
+
+   This convention uses only MOQT namespace operations, so existing
+   namespace-scoped authorization applies unchanged.  With token-based
+   authorization [C4M] a client needs:
+
+   publish:  a grant covering [ <app>..., "_dc", <client-id> ].
+
+   receive:  a grant covering [ <app>..., "_dc" ].
+
+   A server SHOULD offer to bind client-id to the token subject and
+   reject a client whose subject differs, to prevent sender spoofing.
+   The server SHOULD run the application's own connection authorization
+   for each client, so that a channel client is authorized like any
+   other client of that application.
+
+11.  Relationship to Other Work
+
+   [MOCHA-CHAT] defines chat over MOQT with a per-device track, causal
+   ordering, compression, and roster.  It is a complete messaging
+   application with its own namespace; this document is a general
+   channel primitive and does not compete with it.  A MOCHA deployment
+   could run on top of a labeled channel.
+
+   [MOQ-SOCKET] builds point-to-point byte streams over MOQT.  Its model
+   is one-to-one and ordered; the model here is many-to-many, message-
+   oriented, and may be lossy.
+
+   The DataChannel [RFC8831] and DCEP [RFC8832] define the WebRTC
+   behavior to which this document maps.  [MOQMI] defines the text
+   extension used to tag text objects.
+
+   [OPEN] Should this live as an application profile in the MOQ working
+   group, in the WebRTC working groups as an interworking note, or
+   remain an individual Informational document?
+
+12.  Security Considerations
+
+   Relays and the hub see message plaintext.  Applications needing
+   confidentiality or sender authenticity beyond transport security MUST
+   encrypt and sign end to end; the hub routes opaque binary objects
+   unchanged.
+
+   The shared hub track means every authorized subscriber sees every
+   message on a label, including messages from clients it does not know.
+   Authorization is by namespace prefix, so a deployment that needs per-
+   room confidentiality MUST use a distinct application path per room
+   and not rely on labels.
+
+   A client can send at the publish rate it is allowed.  A server SHOULD
+   bound its ingest queue and drop, rather than buffer without limit,
+   when the application's fan-out is slower than ingest.
+
+   Sender names in the payload can be forged unless the server overrides
+   them (Section 9).  Servers MUST NOT use a payload-supplied senderName
+   for access decisions.
+
+13.  IANA Considerations
+
+   This document has no IANA actions.  The reserved namespace component
+   "_dc" is a convention within an application's namespace.
+
+   [OPEN] Whether a registry for reserved leading or marker namespace
+   components is wanted.
+
+14.  References
+
+14.1.  Normative References
+
+   [MOQT]     Nandakumar, S., Vasiliev, V., Swett, I., and A. Frindell,
+              "Media over QUIC Transport", Work in Progress, Internet-
+              Draft, draft-ietf-moq-transport-23, 2 November 2026,
+              <https://datatracker.ietf.org/doc/html/draft-ietf-moq-
+              transport-23>.
+
+   [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
+              Requirement Levels", BCP 14, RFC 2119,
+              DOI 10.17487/RFC2119, March 1997,
+              <https://www.rfc-editor.org/rfc/rfc2119>.
+
+   [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
+              2119 Key Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174,
+              May 2017, <https://www.rfc-editor.org/rfc/rfc8174>.
+
+   [RFC8259]  Bray, T., Ed., "The JavaScript Object Notation (JSON) Data
+              Interchange Format", STD 90, RFC 8259,
+              DOI 10.17487/RFC8259, December 2017,
+              <https://www.rfc-editor.org/rfc/rfc8259>.
+
+14.2.  Informative References
+
+   [C4M]      Lemmons, C., Simon, G., Nandakumar, S., and W. Law,
+              "Authorization scheme for MOQT using Common Access
+              Tokens", Work in Progress, Internet-Draft, draft-ietf-moq-
+              c4m-02, 2 November 2026,
+              <https://datatracker.ietf.org/doc/html/draft-ietf-moq-c4m-
+              02>.
+
+   [MOCHA-CHAT]
+              Jennings, C. F. and S. Nandakumar, "MOCHA Chat: Messaging
+              over MoQ Transport", Work in Progress, Internet-Draft,
+              draft-jennings-moq-mocha-chat-00, 6 July 2026,
+              <https://datatracker.ietf.org/doc/html/draft-jennings-moq-
+              mocha-chat-00>.
+
+   [MOQ-SOCKET]
+              Curley, L., "Client/Server Sockets over MoQ", Work in
+              Progress, Internet-Draft, draft-lcurley-moq-socket-00, 8
+              December 2026, <https://datatracker.ietf.org/doc/html/
+              draft-lcurley-moq-socket-00>.
+
+   [MOQMI]    Ferret, J. C. and A. Frindell, "MoQ Media Interop", Work
+              in Progress, Internet-Draft, draft-cenzano-moq-media-
+              interop-03, 20 October 2025,
+              <https://datatracker.ietf.org/doc/html/draft-cenzano-moq-
+              media-interop-03>.
+
+   [RFC8831]  Jesup, R., Loreto, S., and M. Tüxen, "WebRTC Data
+              Channels", RFC 8831, DOI 10.17487/RFC8831, January 2021,
+              <https://www.rfc-editor.org/rfc/rfc8831>.
+
+   [RFC8832]  Jesup, R., Loreto, S., and M. Tüxen, "WebRTC Data Channel
+              Establishment Protocol", RFC 8832, DOI 10.17487/RFC8832,
+              January 2021, <https://www.rfc-editor.org/rfc/rfc8832>.
+
+Acknowledgments
+
+   TODO acknowledge.
+
+Author's Address
+
+   Paul Gregoire
+   Red5
+   Email: paul@red5.net
