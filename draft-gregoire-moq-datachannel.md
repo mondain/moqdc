@@ -1,5 +1,5 @@
 ---
-title: "Labeled Data Channels over Media Over QUIC Transport, with WebRTC DataChannel Interworking"
+title: "Labeled Data Channels over Media Over QUIC Transport, with WebRTC DataChannel and WebSocket Interworking"
 abbrev: "MOQT Data Channels"
 category: info
 
@@ -16,6 +16,7 @@ keyword:
  - MOQTransport
  - WebRTC
  - DataChannel
+ - WebSocket
 venue:
   group: "Media Over QUIC"
   type: "Working Group"
@@ -42,6 +43,9 @@ normative:
 informative:
   RFC8831:
   RFC8832:
+  RFC6455:
+  RFC8441:
+  RFC9220:
   MOQMI: I-D.draft-cenzano-moq-media-interop
   MOCHA-CHAT: I-D.draft-jennings-moq-mocha-chat
   MOQ-SOCKET: I-D.draft-lcurley-moq-socket
@@ -55,9 +59,9 @@ equivalent: it is a publish/subscribe protocol and offers no bidirectional,
 labeled message channel. This document defines a naming and payload convention
 that carries labeled, many-to-many application messages over ordinary MOQT
 tracks, requiring no MOQT extension and no relay change. It also defines how a
-server bridges such a channel to WebRTC DataChannels so that MOQT clients and
-WebRTC clients on the same application and label exchange messages with one
-another.
+server bridges such a channel to WebRTC DataChannels and to WebSockets
+({{RFC6455}}) so that MOQT clients, WebRTC clients and WebSocket clients on the
+same application and label exchange messages with one another.
 
 --- middle
 
@@ -79,7 +83,10 @@ peer end up on the same channel.
 
 This document specifies that convention. It adds nothing to MOQT and needs
 nothing from relays beyond ordinary publish, subscribe and namespace handling,
-so it works unchanged over native QUIC and over WebTransport.
+so it works unchanged over native QUIC and over WebTransport, and over a
+WebSocket-based fallback transport for MOQT where one is used. Clients that do
+not speak MOQT at all, such as browser or embedded WebSocket clients, join the
+same channels through the bridge ({{websocket}}).
 
 A raw bidirectional transport stream was considered as the carrier and
 rejected. Where every bidirectional stream is a MOQT request stream it is not
@@ -107,14 +114,19 @@ Hub:
 
 Bridge:
 : Server logic that joins the hub to the application's WebRTC DataChannel
-  fan-out. A deployment without WebRTC has a hub and no bridge.
+  fan-out and to its WebSocket connections. A deployment with neither has a hub
+  and no bridge.
+
+WebSocket peer:
+: A client that reaches the channel over a WebSocket connection {{RFC6455}} and
+  does not speak MOQT.
 
 # Model
 
 Each client publishes one track per label under a namespace of its own. The
 server ingests those objects and routes each message to every other participant
-of the application and label: other MOQT clients, WebRTC peers, server-side
-application code, and other nodes of a cluster. For MOQT clients, routing is
+of the application and label: other MOQT clients, WebRTC peers, WebSocket
+peers, server-side application code, and other nodes of a cluster. For MOQT clients, routing is
 realized by the hub republishing the message onto one shared track per label,
 to which every client subscribes.
 
@@ -123,7 +135,7 @@ MOQT clients  ----publish [app,_dc,id]/label---->  server
                                                      |
                                                      v
                                        application fan-out
-                                (WebRTC peers, cluster, app code)
+                      (WebRTC and WebSocket peers, cluster, app code)
                                                      |
 MOQT clients <---subscribe [app,_dc]/label----  hub republish
 ~~~
@@ -161,8 +173,8 @@ followed by PUBLISH in response to a SUBSCRIBE_NAMESPACE from the server. A
 client receives with SUBSCRIBE to \[ \<app\>..., "\_dc" \]/\<label\>, or with
 SUBSCRIBE_NAMESPACE to \[ \<app\>..., "\_dc" \].
 
-A hub track for a label exists once any participant, MOQT or WebRTC, has sent
-on that label. A subscribe to a label nobody has used MAY fail. A relay MAY
+A hub track for a label exists once any participant, MOQT, WebRTC or WebSocket,
+has sent on that label. A subscribe to a label nobody has used MAY fail. A relay MAY
 hold such a subscribe until the track appears.
 
 # Object Mapping
@@ -223,15 +235,41 @@ message.
 Designation of a label as unreliable is a property of the hub's configuration.
 There is no per-message signalling in this revision.
 
+A WebSocket connection {{RFC6455}} runs over TCP and is always reliable and
+ordered, so a WebSocket peer cannot request or observe unreliable delivery. A
+message from a WebSocket peer on an unreliable label is delivered to MOQT
+subscribers under the rules above, including the datagram size limit. When a
+WebSocket peer is a slow consumer of an unreliable label, the bridge SHOULD drop
+the oldest queued messages for that peer, not stall the label ({{websocket}}).
+
 \[OPEN\] The WebRTC DataChannel negotiates reliability per channel in DCEP
 {{RFC8832}} (ordered, max retransmits, max lifetime). Is a MOQT-side equivalent
 worthwhile, for example a track property, or is label-level server
 configuration sufficient?
 
-# WebRTC DataChannel Interworking {#webrtc}
+# Interworking {#interworking}
 
-The bridge presents the channel to WebRTC peers as an ordinary DataChannel and
-to MOQT clients as the tracks above. It SHOULD behave as follows.
+The bridge presents the channel to WebRTC and WebSocket peers as an ordinary
+DataChannel or WebSocket, and to MOQT clients as the tracks above. Rules common
+to all peer types come first, followed by the rules for each.
+
+## Common Rules {#common}
+
+* A message from any peer type is delivered to the hub, to every other peer on
+  the same application and label, to other cluster nodes, and to server-side
+  application code, exactly as if a peer of the receiving type had sent it.
+
+* Fan-out and cluster distribution are those the server already applies to
+  WebRTC; this document does not define them.
+
+* A message that asks the server to execute an application-defined call (for
+  example an RPC member in JSON) is not executed when it originates from a MOQT
+  or WebSocket peer unless the server defines this explicitly. It is fanned out
+  as a plain message.
+
+## WebRTC DataChannel {#webrtc}
+
+The bridge SHOULD behave as follows for WebRTC peers.
 
 * A WebRTC DataChannel with label L in application A is the same channel as hub
   track \[A,\_dc\]/L. A message from a WebRTC peer is delivered to the hub, to
@@ -250,20 +288,94 @@ to MOQT clients as the tracks above. It SHOULD behave as follows.
 * A WebRTC peer does not receive its own message. A MOQT client does
   ({{sender}}).
 
-* Fan-out and cluster distribution are those the server already applies to
-  WebRTC; this document does not define them.
+## WebSocket {#websocket}
 
-* A message that asks the server to execute an application-defined call (for
-  example an RPC member in JSON) is not executed when it originates from a MOQT
-  client unless the server defines this explicitly. It is fanned out as a plain
-  message.
+A WebSocket peer {{RFC6455}} has no labels, no multiplexing, no namespace
+operations and no unreliable mode. The bridge supplies the first three from the
+connection request and treats the connection as one reliable, ordered channel.
+The bridge SHOULD behave as follows for WebSocket peers.
+
+### Connection
+
+A WebSocket peer connects with a secure WebSocket (wss) over HTTP/1.1, or over
+HTTP/2 {{RFC8441}} or HTTP/3 {{RFC9220}}. A server MUST NOT offer this
+convention over unencrypted ws except on a loopback or otherwise local
+interface.
+
+The request path, after any prefix the server defines, is the hub namespace
+followed by the label:
+
+~~~ ascii-art
+wss://example.com/live/_dc/chat?client-id=alice
+                  \__/ \_/ \__/
+                  app  |   label
+                       reserved
+~~~
+{: #fig-ws-url title="WebSocket endpoint"}
+
+The path is \<app\>... , "\_dc", \<label\>, each component percent-encoded. The
+connection is the same channel as hub track \[\<app\>..., "\_dc"\]/\<label\>,
+so a WebSocket peer on label L and a WebRTC DataChannel with label L in the
+same application are the same channel. A path that does not match this form is
+rejected before the upgrade completes.
+
+The peer offers the WebSocket subprotocol "moq-dc.v1" in the
+Sec-WebSocket-Protocol header. A server MUST select it, and MUST refuse the
+upgrade if no offered subprotocol is one it supports.
+
+The client-id ({{sender}}) is the "client-id" query parameter. If it is absent,
+the server assigns one. When authorization is enabled, the server derives it
+from the token subject ({{authorization}}) and ignores any other value.
+
+### Frame Mapping
+
+* A WebSocket text frame maps to a text message and a binary frame maps to a
+  binary message, with the payload rules of {{payload}}. A text frame whose
+  content is not a JSON object is discarded.
+
+* A message fragmented across frames is reassembled by the WebSocket layer; the
+  bridge handles it as one message. An empty frame maps to an empty object of the
+  corresponding type.
+
+* A message routed to a WebSocket peer is sent as a text frame when it is text,
+  with dcLabel and senderName set by the hub ({{payload}}), and as a binary
+  frame when it is binary.
+
+* A WebSocket peer does not receive its own message. The bridge knows the
+  originating connection and suppresses delivery to it, for text and binary
+  messages alike. This differs from a MOQT client ({{sender}}).
+
+### Flow Control
+
+The server defines a maximum message size and closes a connection that exceeds
+it with close code 1009. A message from a WebSocket peer on an unreliable label
+that exceeds the datagram limit of {{reliability}} is not delivered to MOQT
+datagram subscribers; it is still delivered to other peers.
+
+The bridge keeps a bounded send queue for each connection. On an unreliable
+label it drops the oldest queued messages when the queue is full. On a reliable
+label it closes the connection with code 1013 when the queue is full, since
+silently dropping would break the guarantee the label offers. The bridge uses
+WebSocket ping and pong to detect dead connections.
+
+### Multiplexed Mode
+
+\[OPEN\] A WebSocket peer that uses many labels needs one connection for each.
+An optional mode would let a peer connect to \[\<app\>..., "\_dc"\] with no label
+in the path and carry all labels on one connection. Text frames would select the
+label with their dcLabel member, which the hub already defines. Binary frames
+have no member to carry a label and would need a prefix, for example a one byte
+label length followed by the label and the payload. Is this worth standardizing,
+or is a connection per label sufficient?
 
 # Sender Identity and Echo {#sender}
 
 The hub track for a label is shared by all subscribers, so a MOQT sender
 receives its own message. A client MUST ignore an object whose senderName
 equals its own client-id. Binary objects carry no sender; a client that needs
-to suppress echo of binary messages must tag its own payloads.
+to suppress echo of binary messages must tag its own payloads. WebRTC and
+WebSocket peers do not receive their own messages ({{webrtc}}, {{websocket}}),
+so they need no such handling.
 
 Because senderName is client supplied if present, a server SHOULD set it from
 the authenticated client-id and not trust a value in the payload when
@@ -290,6 +402,32 @@ client whose subject differs, to prevent sender spoofing. The server SHOULD run
 the application's own connection authorization for each client, so that a
 channel client is authorized like any other client of that application.
 
+A WebSocket peer has no namespace operations, so the server applies the same
+grants to the connection: the publish grant allows the peer to send, and the
+receive grant allows it to receive. A peer that lacks a grant for a direction
+neither sends nor receives in that direction. A send without a publish grant is
+rejected by closing the connection with code 1008.
+
+A WebSocket peer presents its token in either of two ways, and a server SHOULD
+accept both:
+
+query parameter:
+: The token is the value of the "token" query parameter of the request.
+
+subprotocol:
+: The client offers a second subprotocol of the form "moq-dc.auth.\<token\>"
+  next to "moq-dc.v1" in Sec-WebSocket-Protocol. This is the form available to
+  browser clients that cannot set request headers. The token MUST consist only
+  of characters allowed in an HTTP token, so a token that is not already in
+  that form, for example one in base64, is encoded as base64url without
+  padding. The server selects "moq-dc.v1" only and MUST NOT echo the token
+  value in its response.
+
+A non-browser client MAY instead use an Authorization header. If a request
+presents the token more than one way and the values differ, the server MUST
+reject it. A client SHOULD prefer the subprotocol form, because a token in a URL
+can be recorded by proxies, access logs and browser history.
+
 # Relationship to Other Work
 
 {{MOCHA-CHAT}} defines chat over MOQT with a per-device track, causal ordering,
@@ -302,7 +440,7 @@ one-to-one and ordered; the model here is many-to-many, message-oriented, and
 may be lossy.
 
 The DataChannel {{RFC8831}} and DCEP {{RFC8832}} define the WebRTC behavior to
-which this document maps. {{MOQMI}} defines the text extension used to tag text
+which this document maps, and {{RFC6455}} defines the WebSocket behavior. {{MOQMI}} defines the text extension used to tag text
 objects.
 
 \[OPEN\] Should this live as an application profile in the MOQ working group,
@@ -328,10 +466,28 @@ Sender names in the payload can be forged unless the server overrides them
 ({{sender}}). Servers MUST NOT use a payload-supplied senderName for access
 decisions.
 
+A browser sends cookies with a WebSocket request to any origin. A server that
+authorizes WebSocket peers by cookie or by network position is open to
+cross-site WebSocket hijacking, in which a page on another origin opens the
+connection with the victim's credentials. A server MUST check the Origin header
+of a WebSocket request against the origins it allows, and SHOULD require an
+explicit token and not rely on ambient credentials.
+
+A token carried in the query string can be recorded in logs and by proxies. A
+server MUST NOT log the token or the "moq-dc.auth" subprotocol value, and a
+token SHOULD be short lived. Servers SHOULD limit the message size, message rate
+and connection count of each WebSocket peer, as the bridge accepts frames from
+peers it has not otherwise vetted.
+
 # IANA Considerations
 
-This document has no IANA actions. The reserved namespace component "\_dc" is a
-convention within an application's namespace.
+This document has no IANA actions in this revision. The reserved namespace
+component "\_dc" is a convention within an application's namespace.
+
+\[OPEN\] The WebSocket subprotocol identifiers "moq-dc.v1" and the prefix
+"moq-dc.auth." are used by {{websocket}}. Registration of "moq-dc.v1" in the
+WebSocket Subprotocol Name Registry is expected before the identifier is used
+outside a single operator's deployment.
 
 \[OPEN\] Whether a registry for reserved leading or marker namespace
 components is wanted.
