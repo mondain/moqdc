@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta content="Common,Latin" name="scripts">
 <meta content="initial-scale=1.0" name="viewport">
-<title>Labeled Data Channels over Media Over QUIC Transport, with WebRTC DataChannel Interworking</title>
+<title>Labeled Data Channels over Media Over QUIC Transport, with WebRTC DataChannel and WebSocket Interworking</title>
 <meta content="Paul Gregoire" name="author">
 <meta content="
        WebRTC applications commonly use the DataChannel ( ) for low-latency
@@ -13,15 +13,16 @@ equivalent: it is a publish/subscribe protocol and offers no bidirectional,
 labeled message channel. This document defines a naming and payload convention
 that carries labeled, many-to-many application messages over ordinary MOQT
 tracks, requiring no MOQT extension and no relay change. It also defines how a
-server bridges such a channel to WebRTC DataChannels so that MOQT clients and
-WebRTC clients on the same application and label exchange messages with one
-another. 
+server bridges such a channel to WebRTC DataChannels and to WebSockets
+( ) so that MOQT clients, WebRTC clients and WebSocket clients on the
+same application and label exchange messages with one another. 
     " name="description">
 <meta content="xml2rfc 3.35.0" name="generator">
 <meta content="MOQ" name="keyword">
 <meta content="MOQTransport" name="keyword">
 <meta content="WebRTC" name="keyword">
 <meta content="DataChannel" name="keyword">
+<meta content="WebSocket" name="keyword">
 <meta content="draft-gregoire-moq-datachannel-latest" name="ietf.draft">
 <!-- Generator version information:
   xml2rfc 3.35.0
@@ -1056,7 +1057,7 @@ svg {
 </tr></thead>
 <tfoot><tr>
 <td class="left">Gregoire</td>
-<td class="center">Expires 14 June 2027</td>
+<td class="center">Expires 19 June 2027</td>
 <td class="right">[Page]</td>
 </tr></tfoot>
 </table>
@@ -1069,12 +1070,12 @@ svg {
 <dd class="internet-draft">draft-gregoire-moq-datachannel-latest</dd>
 <dt class="label-published">Published:</dt>
 <dd class="published">
-<time datetime="2026-12-11" class="published">11 December 2026</time>
+<time datetime="2026-12-16" class="published">16 December 2026</time>
     </dd>
 <dt class="label-intended-status">Intended Status:</dt>
 <dd class="intended-status">Informational</dd>
 <dt class="label-expires">Expires:</dt>
-<dd class="expires"><time datetime="2027-06-14">14 June 2027</time></dd>
+<dd class="expires"><time datetime="2027-06-19">19 June 2027</time></dd>
 <dt class="label-authors">Author:</dt>
 <dd class="authors">
 <div class="author">
@@ -1084,7 +1085,7 @@ svg {
 </dd>
 </dl>
 </div>
-<h1 id="title">Labeled Data Channels over Media Over QUIC Transport, with WebRTC DataChannel Interworking</h1>
+<h1 id="title">Labeled Data Channels over Media Over QUIC Transport, with WebRTC DataChannel and WebSocket Interworking</h1>
 <section id="section-abstract">
       <h2 id="abstract"><a href="#abstract" class="selfRef">Abstract</a></h2>
 <p id="section-abstract-1">WebRTC applications commonly use the DataChannel (<span>[<a href="#RFC8831" class="cite xref">RFC8831</a>]</span>) for low-latency
@@ -1093,9 +1094,9 @@ equivalent: it is a publish/subscribe protocol and offers no bidirectional,
 labeled message channel. This document defines a naming and payload convention
 that carries labeled, many-to-many application messages over ordinary MOQT
 tracks, requiring no MOQT extension and no relay change. It also defines how a
-server bridges such a channel to WebRTC DataChannels so that MOQT clients and
-WebRTC clients on the same application and label exchange messages with one
-another.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
+server bridges such a channel to WebRTC DataChannels and to WebSockets
+(<span>[<a href="#RFC6455" class="cite xref">RFC6455</a>]</span>) so that MOQT clients, WebRTC clients and WebSocket clients on the
+same application and label exchange messages with one another.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
 </section>
 <section class="note rfcEditorRemove" id="section-note.1">
       <h2 id="name-about-this-document">
@@ -1132,7 +1133,7 @@ another.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
         time. It is inappropriate to use Internet-Drafts as reference
         material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
 <p id="section-boilerplate.1-4">
-        This Internet-Draft will expire on 14 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+        This Internet-Draft will expire on 19 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="copyright">
@@ -1183,7 +1184,32 @@ another.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
             <p id="section-toc.1-1.7.1"><a href="#section-7" class="auto internal xref">7</a>.  <a href="#name-reliability" class="internal xref">Reliability</a></p>
 </li>
           <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8">
-            <p id="section-toc.1-1.8.1"><a href="#section-8" class="auto internal xref">8</a>.  <a href="#name-webrtc-datachannel-interwor" class="internal xref">WebRTC DataChannel Interworking</a></p>
+            <p id="section-toc.1-1.8.1"><a href="#section-8" class="auto internal xref">8</a>.  <a href="#name-interworking" class="internal xref">Interworking</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.1">
+                <p id="section-toc.1-1.8.2.1.1"><a href="#section-8.1" class="auto internal xref">8.1</a>.  <a href="#name-common-rules" class="internal xref">Common Rules</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.2">
+                <p id="section-toc.1-1.8.2.2.1"><a href="#section-8.2" class="auto internal xref">8.2</a>.  <a href="#name-webrtc-datachannel" class="internal xref">WebRTC DataChannel</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.3">
+                <p id="section-toc.1-1.8.2.3.1"><a href="#section-8.3" class="auto internal xref">8.3</a>.  <a href="#name-websocket" class="internal xref">WebSocket</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.3.2.1">
+                    <p id="section-toc.1-1.8.2.3.2.1.1"><a href="#section-8.3.1" class="auto internal xref">8.3.1</a>.  <a href="#name-connection" class="internal xref">Connection</a></p>
+</li>
+                  <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.3.2.2">
+                    <p id="section-toc.1-1.8.2.3.2.2.1"><a href="#section-8.3.2" class="auto internal xref">8.3.2</a>.  <a href="#name-frame-mapping" class="internal xref">Frame Mapping</a></p>
+</li>
+                  <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.3.2.3">
+                    <p id="section-toc.1-1.8.2.3.2.3.1"><a href="#section-8.3.3" class="auto internal xref">8.3.3</a>.  <a href="#name-flow-control" class="internal xref">Flow Control</a></p>
+</li>
+                  <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.3.2.4">
+                    <p id="section-toc.1-1.8.2.3.2.4.1"><a href="#section-8.3.4" class="auto internal xref">8.3.4</a>.  <a href="#name-multiplexed-mode" class="internal xref">Multiplexed Mode</a></p>
+</li>
+                </ul>
+</li>
+            </ul>
 </li>
           <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.9">
             <p id="section-toc.1-1.9.1"><a href="#section-9" class="auto internal xref">9</a>.  <a href="#name-sender-identity-and-echo" class="internal xref">Sender Identity and Echo</a></p>
@@ -1240,7 +1266,10 @@ object, how unreliable delivery is requested, or how a WebRTC peer and a MOQT
 peer end up on the same channel.<a href="#section-1-2" class="pilcrow">¶</a></p>
 <p id="section-1-3">This document specifies that convention. It adds nothing to MOQT and needs
 nothing from relays beyond ordinary publish, subscribe and namespace handling,
-so it works unchanged over native QUIC and over WebTransport.<a href="#section-1-3" class="pilcrow">¶</a></p>
+so it works unchanged over native QUIC and over WebTransport, and over a
+WebSocket-based fallback transport for MOQT where one is used. Clients that do
+not speak MOQT at all, such as browser or embedded WebSocket clients, join the
+same channels through the bridge (<a href="#websocket" class="auto internal xref">Section 8.3</a>).<a href="#section-1-3" class="pilcrow">¶</a></p>
 <p id="section-1-4">A raw bidirectional transport stream was considered as the carrier and
 rejected. Where every bidirectional stream is a MOQT request stream it is not
 available to applications, and a side channel would be invisible to relay
@@ -1283,7 +1312,14 @@ application and label so that all clients can receive it.<a href="#section-2-2.8
 <dt id="section-2-2.9">Bridge:</dt>
         <dd style="margin-left: 1.5em" id="section-2-2.10">
           <p id="section-2-2.10.1">Server logic that joins the hub to the application's WebRTC DataChannel
-fan-out. A deployment without WebRTC has a hub and no bridge.<a href="#section-2-2.10.1" class="pilcrow">¶</a></p>
+fan-out and to its WebSocket connections. A deployment with neither has a hub
+and no bridge.<a href="#section-2-2.10.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-2-2.11">WebSocket peer:</dt>
+        <dd style="margin-left: 1.5em" id="section-2-2.12">
+          <p id="section-2-2.12.1">A client that reaches the channel over a WebSocket connection <span>[<a href="#RFC6455" class="cite xref">RFC6455</a>]</span> and
+does not speak MOQT.<a href="#section-2-2.12.1" class="pilcrow">¶</a></p>
 </dd>
       <dd class="break"></dd>
 </dl>
@@ -1296,8 +1332,8 @@ fan-out. A deployment without WebRTC has a hub and no bridge.<a href="#section-2
       </h2>
 <p id="section-3-1">Each client publishes one track per label under a namespace of its own. The
 server ingests those objects and routes each message to every other participant
-of the application and label: other MOQT clients, WebRTC peers, server-side
-application code, and other nodes of a cluster. For MOQT clients, routing is
+of the application and label: other MOQT clients, WebRTC peers, WebSocket
+peers, server-side application code, and other nodes of a cluster. For MOQT clients, routing is
 realized by the hub republishing the message onto one shared track per label,
 to which every client subscribes.<a href="#section-3-1" class="pilcrow">¶</a></p>
 <span id="name-message-flow"></span><div id="fig-model">
@@ -1308,7 +1344,7 @@ MOQT clients  ----publish [app,_dc,id]/label----&gt;  server
                                                      |
                                                      v
                                        application fan-out
-                                (WebRTC peers, cluster, app code)
+                      (WebRTC and WebSocket peers, cluster, app code)
                                                      |
 MOQT clients &lt;---subscribe [app,_dc]/label----  hub republish
 </pre>
@@ -1355,8 +1391,8 @@ media in a catalog.<a href="#section-4-4" class="pilcrow">¶</a></p>
 followed by PUBLISH in response to a SUBSCRIBE_NAMESPACE from the server. A
 client receives with SUBSCRIBE to [ &lt;app&gt;..., "_dc" ]/&lt;label&gt;, or with
 SUBSCRIBE_NAMESPACE to [ &lt;app&gt;..., "_dc" ].<a href="#section-4-5" class="pilcrow">¶</a></p>
-<p id="section-4-6">A hub track for a label exists once any participant, MOQT or WebRTC, has sent
-on that label. A subscribe to a label nobody has used <span class="bcp14">MAY</span> fail. A relay <span class="bcp14">MAY</span>
+<p id="section-4-6">A hub track for a label exists once any participant, MOQT, WebRTC or WebSocket,
+has sent on that label. A subscribe to a label nobody has used <span class="bcp14">MAY</span> fail. A relay <span class="bcp14">MAY</span>
 hold such a subscribe until the track appears.<a href="#section-4-6" class="pilcrow">¶</a></p>
 </section>
 </div>
@@ -1435,52 +1471,189 @@ send more than 1200 bytes of payload and <span class="bcp14">MUST</span> drop, n
 message.<a href="#section-7-2" class="pilcrow">¶</a></p>
 <p id="section-7-3">Designation of a label as unreliable is a property of the hub's configuration.
 There is no per-message signalling in this revision.<a href="#section-7-3" class="pilcrow">¶</a></p>
-<p id="section-7-4">[OPEN] The WebRTC DataChannel negotiates reliability per channel in DCEP
+<p id="section-7-4">A WebSocket connection <span>[<a href="#RFC6455" class="cite xref">RFC6455</a>]</span> runs over TCP and is always reliable and
+ordered, so a WebSocket peer cannot request or observe unreliable delivery. A
+message from a WebSocket peer on an unreliable label is delivered to MOQT
+subscribers under the rules above, including the datagram size limit. When a
+WebSocket peer is a slow consumer of an unreliable label, the bridge <span class="bcp14">SHOULD</span> drop
+the oldest queued messages for that peer, not stall the label (<a href="#websocket" class="auto internal xref">Section 8.3</a>).<a href="#section-7-4" class="pilcrow">¶</a></p>
+<p id="section-7-5">[OPEN] The WebRTC DataChannel negotiates reliability per channel in DCEP
 <span>[<a href="#RFC8832" class="cite xref">RFC8832</a>]</span> (ordered, max retransmits, max lifetime). Is a MOQT-side equivalent
 worthwhile, for example a track property, or is label-level server
-configuration sufficient?<a href="#section-7-4" class="pilcrow">¶</a></p>
+configuration sufficient?<a href="#section-7-5" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="interworking">
+<section id="section-8">
+      <h2 id="name-interworking">
+<a href="#section-8" class="section-number selfRef">8. </a><a href="#name-interworking" class="section-name selfRef">Interworking</a>
+      </h2>
+<p id="section-8-1">The bridge presents the channel to WebRTC and WebSocket peers as an ordinary
+DataChannel or WebSocket, and to MOQT clients as the tracks above. Rules common
+to all peer types come first, followed by the rules for each.<a href="#section-8-1" class="pilcrow">¶</a></p>
+<div id="common">
+<section id="section-8.1">
+        <h3 id="name-common-rules">
+<a href="#section-8.1" class="section-number selfRef">8.1. </a><a href="#name-common-rules" class="section-name selfRef">Common Rules</a>
+        </h3>
+<ul class="normal">
+<li class="normal" id="section-8.1-1.1">
+            <p id="section-8.1-1.1.1">A message from any peer type is delivered to the hub, to every other peer on
+the same application and label, to other cluster nodes, and to server-side
+application code, exactly as if a peer of the receiving type had sent it.<a href="#section-8.1-1.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-8.1-1.2">
+            <p id="section-8.1-1.2.1">Fan-out and cluster distribution are those the server already applies to
+WebRTC; this document does not define them.<a href="#section-8.1-1.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-8.1-1.3">
+            <p id="section-8.1-1.3.1">A message that asks the server to execute an application-defined call (for
+example an RPC member in JSON) is not executed when it originates from a MOQT
+or WebSocket peer unless the server defines this explicitly. It is fanned out
+as a plain message.<a href="#section-8.1-1.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
 </section>
 </div>
 <div id="webrtc">
-<section id="section-8">
-      <h2 id="name-webrtc-datachannel-interwor">
-<a href="#section-8" class="section-number selfRef">8. </a><a href="#name-webrtc-datachannel-interwor" class="section-name selfRef">WebRTC DataChannel Interworking</a>
-      </h2>
-<p id="section-8-1">The bridge presents the channel to WebRTC peers as an ordinary DataChannel and
-to MOQT clients as the tracks above. It <span class="bcp14">SHOULD</span> behave as follows.<a href="#section-8-1" class="pilcrow">¶</a></p>
+<section id="section-8.2">
+        <h3 id="name-webrtc-datachannel">
+<a href="#section-8.2" class="section-number selfRef">8.2. </a><a href="#name-webrtc-datachannel" class="section-name selfRef">WebRTC DataChannel</a>
+        </h3>
+<p id="section-8.2-1">The bridge <span class="bcp14">SHOULD</span> behave as follows for WebRTC peers.<a href="#section-8.2-1" class="pilcrow">¶</a></p>
 <ul class="normal">
-<li class="normal" id="section-8-2.1">
-          <p id="section-8-2.1.1">A WebRTC DataChannel with label L in application A is the same channel as hub
+<li class="normal" id="section-8.2-2.1">
+            <p id="section-8.2-2.1.1">A WebRTC DataChannel with label L in application A is the same channel as hub
 track [A,_dc]/L. A message from a WebRTC peer is delivered to the hub, to
 every other WebRTC peer on L, to other cluster nodes, and to server-side
-application code.<a href="#section-8-2.1.1" class="pilcrow">¶</a></p>
+application code.<a href="#section-8.2-2.1.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="section-8-2.2">
-          <p id="section-8-2.2.1">A message from a MOQT client is delivered to every WebRTC peer on L, to the
+          <li class="normal" id="section-8.2-2.2">
+            <p id="section-8.2-2.2.1">A message from a MOQT client is delivered to every WebRTC peer on L, to the
 hub, to other cluster nodes, and to server-side application code, exactly as
-if a WebRTC peer had sent it.<a href="#section-8-2.2.1" class="pilcrow">¶</a></p>
+if a WebRTC peer had sent it.<a href="#section-8.2-2.2.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="section-8-2.3">
-          <p id="section-8-2.3.1">Payload type maps by SCTP payload protocol identifier <span>[<a href="#RFC8831" class="cite xref">RFC8831</a>]</span>: the string
+          <li class="normal" id="section-8.2-2.3">
+            <p id="section-8.2-2.3.1">Payload type maps by SCTP payload protocol identifier <span>[<a href="#RFC8831" class="cite xref">RFC8831</a>]</span>: the string
 identifiers (51 and 56) map to text and the binary identifiers (53 and 57)
 map to binary. An empty message maps to an empty object of the corresponding
-type.<a href="#section-8-2.3.1" class="pilcrow">¶</a></p>
+type.<a href="#section-8.2-2.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="section-8-2.4">
-          <p id="section-8-2.4.1">A WebRTC peer does not receive its own message. A MOQT client does
-(<a href="#sender" class="auto internal xref">Section 9</a>).<a href="#section-8-2.4.1" class="pilcrow">¶</a></p>
+          <li class="normal" id="section-8.2-2.4">
+            <p id="section-8.2-2.4.1">A WebRTC peer does not receive its own message. A MOQT client does
+(<a href="#sender" class="auto internal xref">Section 9</a>).<a href="#section-8.2-2.4.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="section-8-2.5">
-          <p id="section-8-2.5.1">Fan-out and cluster distribution are those the server already applies to
-WebRTC; this document does not define them.<a href="#section-8-2.5.1" class="pilcrow">¶</a></p>
+        </ul>
+</section>
+</div>
+<div id="websocket">
+<section id="section-8.3">
+        <h3 id="name-websocket">
+<a href="#section-8.3" class="section-number selfRef">8.3. </a><a href="#name-websocket" class="section-name selfRef">WebSocket</a>
+        </h3>
+<p id="section-8.3-1">A WebSocket peer <span>[<a href="#RFC6455" class="cite xref">RFC6455</a>]</span> has no labels, no multiplexing, no namespace
+operations and no unreliable mode. The bridge supplies the first three from the
+connection request and treats the connection as one reliable, ordered channel.
+The bridge <span class="bcp14">SHOULD</span> behave as follows for WebSocket peers.<a href="#section-8.3-1" class="pilcrow">¶</a></p>
+<div id="connection">
+<section id="section-8.3.1">
+          <h4 id="name-connection">
+<a href="#section-8.3.1" class="section-number selfRef">8.3.1. </a><a href="#name-connection" class="section-name selfRef">Connection</a>
+          </h4>
+<p id="section-8.3.1-1">A WebSocket peer connects with a secure WebSocket (wss) over HTTP/1.1, or over
+HTTP/2 <span>[<a href="#RFC8441" class="cite xref">RFC8441</a>]</span> or HTTP/3 <span>[<a href="#RFC9220" class="cite xref">RFC9220</a>]</span>. A server <span class="bcp14">MUST NOT</span> offer this
+convention over unencrypted ws except on a loopback or otherwise local
+interface.<a href="#section-8.3.1-1" class="pilcrow">¶</a></p>
+<p id="section-8.3.1-2">The request path, after any prefix the server defines, is the hub namespace
+followed by the label:<a href="#section-8.3.1-2" class="pilcrow">¶</a></p>
+<span id="name-websocket-endpoint"></span><div id="fig-ws-url">
+<figure id="figure-2">
+            <div class="alignLeft art-ascii-art art-text artwork" id="section-8.3.1-3.1">
+<pre>
+wss://example.com/live/_dc/chat?client-id=alice
+                  \__/ \_/ \__/
+                  app  |   label
+                       reserved
+</pre>
+</div>
+<figcaption><a href="#figure-2" class="selfRef">Figure 2</a>:
+<a href="#name-websocket-endpoint" class="selfRef">WebSocket endpoint</a>
+            </figcaption></figure>
+</div>
+<p id="section-8.3.1-4">The path is &lt;app&gt;... , "_dc", &lt;label&gt;, each component percent-encoded. The
+connection is the same channel as hub track [&lt;app&gt;..., "_dc"]/&lt;label&gt;,
+so a WebSocket peer on label L and a WebRTC DataChannel with label L in the
+same application are the same channel. A path that does not match this form is
+rejected before the upgrade completes.<a href="#section-8.3.1-4" class="pilcrow">¶</a></p>
+<p id="section-8.3.1-5">The peer offers the WebSocket subprotocol "moq-dc.v1" in the
+Sec-WebSocket-Protocol header. A server <span class="bcp14">MUST</span> select it, and <span class="bcp14">MUST</span> refuse the
+upgrade if no offered subprotocol is one it supports.<a href="#section-8.3.1-5" class="pilcrow">¶</a></p>
+<p id="section-8.3.1-6">The client-id (<a href="#sender" class="auto internal xref">Section 9</a>) is the "client-id" query parameter. If it is absent,
+the server assigns one. When authorization is enabled, the server derives it
+from the token subject (<a href="#authorization" class="auto internal xref">Section 10</a>) and ignores any other value.<a href="#section-8.3.1-6" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="frame-mapping">
+<section id="section-8.3.2">
+          <h4 id="name-frame-mapping">
+<a href="#section-8.3.2" class="section-number selfRef">8.3.2. </a><a href="#name-frame-mapping" class="section-name selfRef">Frame Mapping</a>
+          </h4>
+<ul class="normal">
+<li class="normal" id="section-8.3.2-1.1">
+              <p id="section-8.3.2-1.1.1">A WebSocket text frame maps to a text message and a binary frame maps to a
+binary message, with the payload rules of <a href="#payload" class="auto internal xref">Section 6</a>. A text frame whose
+content is not a JSON object is discarded.<a href="#section-8.3.2-1.1.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="section-8-2.6">
-          <p id="section-8-2.6.1">A message that asks the server to execute an application-defined call (for
-example an RPC member in JSON) is not executed when it originates from a MOQT
-client unless the server defines this explicitly. It is fanned out as a plain
-message.<a href="#section-8-2.6.1" class="pilcrow">¶</a></p>
+            <li class="normal" id="section-8.3.2-1.2">
+              <p id="section-8.3.2-1.2.1">A message fragmented across frames is reassembled by the WebSocket layer; the
+bridge handles it as one message. An empty frame maps to an empty object of the
+corresponding type.<a href="#section-8.3.2-1.2.1" class="pilcrow">¶</a></p>
 </li>
-      </ul>
+            <li class="normal" id="section-8.3.2-1.3">
+              <p id="section-8.3.2-1.3.1">A message routed to a WebSocket peer is sent as a text frame when it is text,
+with dcLabel and senderName set by the hub (<a href="#payload" class="auto internal xref">Section 6</a>), and as a binary
+frame when it is binary.<a href="#section-8.3.2-1.3.1" class="pilcrow">¶</a></p>
+</li>
+            <li class="normal" id="section-8.3.2-1.4">
+              <p id="section-8.3.2-1.4.1">A WebSocket peer does not receive its own message. The bridge knows the
+originating connection and suppresses delivery to it, for text and binary
+messages alike. This differs from a MOQT client (<a href="#sender" class="auto internal xref">Section 9</a>).<a href="#section-8.3.2-1.4.1" class="pilcrow">¶</a></p>
+</li>
+          </ul>
+</section>
+</div>
+<div id="flow-control">
+<section id="section-8.3.3">
+          <h4 id="name-flow-control">
+<a href="#section-8.3.3" class="section-number selfRef">8.3.3. </a><a href="#name-flow-control" class="section-name selfRef">Flow Control</a>
+          </h4>
+<p id="section-8.3.3-1">The server defines a maximum message size and closes a connection that exceeds
+it with close code 1009. A message from a WebSocket peer on an unreliable label
+that exceeds the datagram limit of <a href="#reliability" class="auto internal xref">Section 7</a> is not delivered to MOQT
+datagram subscribers; it is still delivered to other peers.<a href="#section-8.3.3-1" class="pilcrow">¶</a></p>
+<p id="section-8.3.3-2">The bridge keeps a bounded send queue for each connection. On an unreliable
+label it drops the oldest queued messages when the queue is full. On a reliable
+label it closes the connection with code 1013 when the queue is full, since
+silently dropping would break the guarantee the label offers. The bridge uses
+WebSocket ping and pong to detect dead connections.<a href="#section-8.3.3-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="multiplexed-mode">
+<section id="section-8.3.4">
+          <h4 id="name-multiplexed-mode">
+<a href="#section-8.3.4" class="section-number selfRef">8.3.4. </a><a href="#name-multiplexed-mode" class="section-name selfRef">Multiplexed Mode</a>
+          </h4>
+<p id="section-8.3.4-1">[OPEN] A WebSocket peer that uses many labels needs one connection for each.
+An optional mode would let a peer connect to [&lt;app&gt;..., "_dc"] with no label
+in the path and carry all labels on one connection. Text frames would select the
+label with their dcLabel member, which the hub already defines. Binary frames
+have no member to carry a label and would need a prefix, for example a one byte
+label length followed by the label and the payload. Is this worth standardizing,
+or is a connection per label sufficient?<a href="#section-8.3.4-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
 </section>
 </div>
 <div id="sender">
@@ -1491,7 +1664,9 @@ message.<a href="#section-8-2.6.1" class="pilcrow">¶</a></p>
 <p id="section-9-1">The hub track for a label is shared by all subscribers, so a MOQT sender
 receives its own message. A client <span class="bcp14">MUST</span> ignore an object whose senderName
 equals its own client-id. Binary objects carry no sender; a client that needs
-to suppress echo of binary messages must tag its own payloads.<a href="#section-9-1" class="pilcrow">¶</a></p>
+to suppress echo of binary messages must tag its own payloads. WebRTC and
+WebSocket peers do not receive their own messages (<a href="#webrtc" class="auto internal xref">Section 8.2</a>, <a href="#websocket" class="auto internal xref">Section 8.3</a>),
+so they need no such handling.<a href="#section-9-1" class="pilcrow">¶</a></p>
 <p id="section-9-2">Because senderName is client supplied if present, a server <span class="bcp14">SHOULD</span> set it from
 the authenticated client-id and not trust a value in the payload when
 authorization is enabled (<a href="#authorization" class="auto internal xref">Section 10</a>). Two sessions announcing the same
@@ -1524,6 +1699,35 @@ authorization <span>[<a href="#C4M" class="cite xref">C4M</a>]</span> a client n
 client whose subject differs, to prevent sender spoofing. The server <span class="bcp14">SHOULD</span> run
 the application's own connection authorization for each client, so that a
 channel client is authorized like any other client of that application.<a href="#section-10-3" class="pilcrow">¶</a></p>
+<p id="section-10-4">A WebSocket peer has no namespace operations, so the server applies the same
+grants to the connection: the publish grant allows the peer to send, and the
+receive grant allows it to receive. A peer that lacks a grant for a direction
+neither sends nor receives in that direction. A send without a publish grant is
+rejected by closing the connection with code 1008.<a href="#section-10-4" class="pilcrow">¶</a></p>
+<p id="section-10-5">A WebSocket peer presents its token in either of two ways, and a server <span class="bcp14">SHOULD</span>
+accept both:<a href="#section-10-5" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-10-6">
+        <dt id="section-10-6.1">query parameter:</dt>
+        <dd style="margin-left: 1.5em" id="section-10-6.2">
+          <p id="section-10-6.2.1">The token is the value of the "token" query parameter of the request.<a href="#section-10-6.2.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-10-6.3">subprotocol:</dt>
+        <dd style="margin-left: 1.5em" id="section-10-6.4">
+          <p id="section-10-6.4.1">The client offers a second subprotocol of the form "moq-dc.auth.&lt;token&gt;"
+next to "moq-dc.v1" in Sec-WebSocket-Protocol. This is the form available to
+browser clients that cannot set request headers. The token <span class="bcp14">MUST</span> consist only
+of characters allowed in an HTTP token, so a token that is not already in
+that form, for example one in base64, is encoded as base64url without
+padding. The server selects "moq-dc.v1" only and <span class="bcp14">MUST NOT</span> echo the token
+value in its response.<a href="#section-10-6.4.1" class="pilcrow">¶</a></p>
+</dd>
+      <dd class="break"></dd>
+</dl>
+<p id="section-10-7">A non-browser client <span class="bcp14">MAY</span> instead use an Authorization header. If a request
+presents the token more than one way and the values differ, the server <span class="bcp14">MUST</span>
+reject it. A client <span class="bcp14">SHOULD</span> prefer the subprotocol form, because a token in a URL
+can be recorded by proxies, access logs and browser history.<a href="#section-10-7" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="relationship-to-other-work">
@@ -1539,7 +1743,7 @@ with it. A MOCHA deployment could run on top of a labeled channel.<a href="#sect
 one-to-one and ordered; the model here is many-to-many, message-oriented, and
 may be lossy.<a href="#section-11-2" class="pilcrow">¶</a></p>
 <p id="section-11-3">The DataChannel <span>[<a href="#RFC8831" class="cite xref">RFC8831</a>]</span> and DCEP <span>[<a href="#RFC8832" class="cite xref">RFC8832</a>]</span> define the WebRTC behavior to
-which this document maps. <span>[<a href="#MOQMI" class="cite xref">MOQMI</a>]</span> defines the text extension used to tag text
+which this document maps, and <span>[<a href="#RFC6455" class="cite xref">RFC6455</a>]</span> defines the WebSocket behavior. <span>[<a href="#MOQMI" class="cite xref">MOQMI</a>]</span> defines the text extension used to tag text
 objects.<a href="#section-11-3" class="pilcrow">¶</a></p>
 <p id="section-11-4">[OPEN] Should this live as an application profile in the MOQ working group,
 in the WebRTC working groups as an interworking note, or remain an individual
@@ -1564,6 +1768,17 @@ fan-out is slower than ingest.<a href="#section-12-3" class="pilcrow">¶</a></p>
 <p id="section-12-4">Sender names in the payload can be forged unless the server overrides them
 (<a href="#sender" class="auto internal xref">Section 9</a>). Servers <span class="bcp14">MUST NOT</span> use a payload-supplied senderName for access
 decisions.<a href="#section-12-4" class="pilcrow">¶</a></p>
+<p id="section-12-5">A browser sends cookies with a WebSocket request to any origin. A server that
+authorizes WebSocket peers by cookie or by network position is open to
+cross-site WebSocket hijacking, in which a page on another origin opens the
+connection with the victim's credentials. A server <span class="bcp14">MUST</span> check the Origin header
+of a WebSocket request against the origins it allows, and <span class="bcp14">SHOULD</span> require an
+explicit token and not rely on ambient credentials.<a href="#section-12-5" class="pilcrow">¶</a></p>
+<p id="section-12-6">A token carried in the query string can be recorded in logs and by proxies. A
+server <span class="bcp14">MUST NOT</span> log the token or the "moq-dc.auth" subprotocol value, and a
+token <span class="bcp14">SHOULD</span> be short lived. Servers <span class="bcp14">SHOULD</span> limit the message size, message rate
+and connection count of each WebSocket peer, as the bridge accepts frames from
+peers it has not otherwise vetted.<a href="#section-12-6" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="iana-considerations">
@@ -1571,10 +1786,14 @@ decisions.<a href="#section-12-4" class="pilcrow">¶</a></p>
       <h2 id="name-iana-considerations">
 <a href="#section-13" class="section-number selfRef">13. </a><a href="#name-iana-considerations" class="section-name selfRef">IANA Considerations</a>
       </h2>
-<p id="section-13-1">This document has no IANA actions. The reserved namespace component "_dc" is a
-convention within an application's namespace.<a href="#section-13-1" class="pilcrow">¶</a></p>
-<p id="section-13-2">[OPEN] Whether a registry for reserved leading or marker namespace
-components is wanted.<a href="#section-13-2" class="pilcrow">¶</a></p>
+<p id="section-13-1">This document has no IANA actions in this revision. The reserved namespace
+component "_dc" is a convention within an application's namespace.<a href="#section-13-1" class="pilcrow">¶</a></p>
+<p id="section-13-2">[OPEN] The WebSocket subprotocol identifiers "moq-dc.v1" and the prefix
+"moq-dc.auth." are used by <a href="#websocket" class="auto internal xref">Section 8.3</a>. Registration of "moq-dc.v1" in the
+WebSocket Subprotocol Name Registry is expected before the identifier is used
+outside a single operator's deployment.<a href="#section-13-2" class="pilcrow">¶</a></p>
+<p id="section-13-3">[OPEN] Whether a registry for reserved leading or marker namespace
+components is wanted.<a href="#section-13-3" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="sec-combined-references">
@@ -1629,13 +1848,25 @@ components is wanted.<a href="#section-13-2" class="pilcrow">¶</a></p>
         <dd>
 <span class="refAuthor">Ferret, J. C.</span> and <span class="refAuthor">A. Frindell</span>, <span class="refTitle">"MoQ Media Interop"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-cenzano-moq-media-interop-03</span>, <time datetime="2025-10-20" class="refDate">20 October 2025</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-cenzano-moq-media-interop-03">https://datatracker.ietf.org/doc/html/draft-cenzano-moq-media-interop-03</a>&gt;</span>. </dd>
 <dd class="break"></dd>
+<dt id="RFC6455">[RFC6455]</dt>
+        <dd>
+<span class="refAuthor">Fette, I.</span> and <span class="refAuthor">A. Melnikov</span>, <span class="refTitle">"The WebSocket Protocol"</span>, <span class="seriesInfo">RFC 6455</span>, <span class="seriesInfo">DOI 10.17487/RFC6455</span>, <time datetime="2011-12" class="refDate">December 2011</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc6455">https://www.rfc-editor.org/rfc/rfc6455</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8441">[RFC8441]</dt>
+        <dd>
+<span class="refAuthor">McManus, P.</span>, <span class="refTitle">"Bootstrapping WebSockets with HTTP/2"</span>, <span class="seriesInfo">RFC 8441</span>, <span class="seriesInfo">DOI 10.17487/RFC8441</span>, <time datetime="2018-09" class="refDate">September 2018</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8441">https://www.rfc-editor.org/rfc/rfc8441</a>&gt;</span>. </dd>
+<dd class="break"></dd>
 <dt id="RFC8831">[RFC8831]</dt>
         <dd>
 <span class="refAuthor">Jesup, R.</span>, <span class="refAuthor">Loreto, S.</span>, and <span class="refAuthor">M. Tüxen</span>, <span class="refTitle">"WebRTC Data Channels"</span>, <span class="seriesInfo">RFC 8831</span>, <span class="seriesInfo">DOI 10.17487/RFC8831</span>, <time datetime="2021-01" class="refDate">January 2021</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8831">https://www.rfc-editor.org/rfc/rfc8831</a>&gt;</span>. </dd>
 <dd class="break"></dd>
 <dt id="RFC8832">[RFC8832]</dt>
-      <dd>
+        <dd>
 <span class="refAuthor">Jesup, R.</span>, <span class="refAuthor">Loreto, S.</span>, and <span class="refAuthor">M. Tüxen</span>, <span class="refTitle">"WebRTC Data Channel Establishment Protocol"</span>, <span class="seriesInfo">RFC 8832</span>, <span class="seriesInfo">DOI 10.17487/RFC8832</span>, <time datetime="2021-01" class="refDate">January 2021</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8832">https://www.rfc-editor.org/rfc/rfc8832</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9220">[RFC9220]</dt>
+      <dd>
+<span class="refAuthor">Hamilton, R.</span>, <span class="refTitle">"Bootstrapping WebSockets with HTTP/3"</span>, <span class="seriesInfo">RFC 9220</span>, <span class="seriesInfo">DOI 10.17487/RFC9220</span>, <time datetime="2022-06" class="refDate">June 2022</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9220">https://www.rfc-editor.org/rfc/rfc9220</a>&gt;</span>. </dd>
 <dd class="break"></dd>
 </dl>
 </section>
